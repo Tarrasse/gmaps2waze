@@ -41,7 +41,10 @@
     if (!text) return;
     try {
       const { waze, target } = GMaps2Waze.convert(text, { navigate: $nav.checked });
-      const what = target.query !== undefined ? `Search: ${target.query}` : `Coordinates: ${target.lat}, ${target.lng}`;
+      const what = target.fromShortLink
+        ? `Search by name: ${target.query} (the short link was not expanded, so check the place in Waze)`
+        : target.query !== undefined ? `Search: ${target.query}` : `Coordinates: ${target.lat}, ${target.lng}`;
+      if (autoGo && !target.fromShortLink) { location.href = waze; return; }
       $out.innerHTML = `<p class="hint"></p><code></code>
         <div class="row"><a class="btn" target="_blank" rel="noopener">Open in Waze</a>
         <button class="secondary" id="copy">Copy</button></div>`;
@@ -60,7 +63,7 @@
       };
     } catch (err) {
       const msg = err.message === 'SHORT_LINK'
-        ? 'This is a short link. A browser cannot expand it. Open the link, then copy the full URL from the address bar and paste it here. Or use the CLI: node cli.js <link>'
+        ? 'This is a short link. A browser cannot expand it. On iPhone, use the "Maps to Waze" Shortcut from the Share menu. Or open the link, copy the full URL from the address bar and paste it here.'
         : err.message;
       $out.innerHTML = '<p class="err"></p>';
       $out.querySelector('p').textContent = msg;
@@ -80,8 +83,12 @@
   };
 
   // Support ?url=<google maps url> (e.g. from an iOS Shortcut or bookmarklet).
-  const initial = new URLSearchParams(location.search).get('url');
+  // With &go=1 the page opens Waze at once.
+  const qs = new URLSearchParams(location.search);
+  let autoGo = qs.get('go') === '1';
+  const initial = qs.get('url');
   if (initial) { $in.value = initial; render(); }
+  autoGo = false;
 </script>
 </body>
 </html>

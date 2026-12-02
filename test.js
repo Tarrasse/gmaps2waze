@@ -35,6 +35,12 @@ for (const [input, expected] of cases) {
 
 assert.strictEqual(convert('25.2,55.3', { navigate: false }).waze, 'https://waze.com/ul?ll=25.2,55.3');
 assert.throws(() => convert('https://maps.app.goo.gl/abc123'), /SHORT_LINK/);
+assert.strictEqual(
+  convert('Burj Khalifa\n1 Sheikh Mohammed bin Rashid Blvd, Dubai\nhttps://maps.app.goo.gl/abc123').waze,
+  'https://waze.com/ul?q=Burj+Khalifa&navigate=yes');
+assert.strictEqual(
+  convert('Check this: https://www.google.com/maps?q=48.8584,2.2945').waze,
+  'https://waze.com/ul?ll=48.8584,2.2945&navigate=yes');
 assert.throws(() => convert('https://example.com/nothing'), /Could not find/);
 
-console.log(`ok: ${cases.length + 3} checks passed`);
+console.log(`ok: ${cases.length + 5} checks passed`);

@@ -116,11 +116,19 @@
   }
 
   // Returns { waze, target } or throws an Error with a user-facing message.
+  // Shared text from the Google Maps app often looks like "Place name\nAddress\nhttps://maps.app.goo.gl/...".
   function convert(input, opts) {
-    if (isShortLink(input)) {
-      throw new Error('SHORT_LINK');
+    const text = (input || '').trim();
+    const found = /https?:\/\/\S+/i.exec(text);
+    const link = found ? found[0] : text;
+    if (isShortLink(link)) {
+      // A browser cannot expand a short link, so search Waze for the place name if there is one.
+      const name = text.replace(link, '').split('\n').map((s) => s.trim()).filter(Boolean)[0];
+      if (!name) throw new Error('SHORT_LINK');
+      const target = { query: name, fromShortLink: true };
+      return { waze: toWaze(target, opts), target };
     }
-    const target = parseGoogleMaps(input);
+    const target = parseGoogleMaps(link);
     if (!target) throw new Error('Could not find a location in this URL.');
     return { waze: toWaze(target, opts), target };
   }
