@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Maps → Waze</title>
+<style>
+  :root { color-scheme: light dark; --accent: #33ccff; }
+  body { font-family: -apple-system, system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.4rem; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; min-height: 90px; border-radius: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  button, a.btn { font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--accent); color: #000; text-decoration: none; }
+  button.secondary { background: #8884; color: inherit; }
+  #out { margin-top: 20px; word-break: break-all; }
+  #out code { display: block; padding: 10px; background: #8882; border-radius: 8px; }
+  .err { color: #e5484d; }
+  .hint { opacity: .7; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>Google Maps → Waze</h1>
+<p class="hint">Paste a Google Maps link, or "lat,lng". The result updates as you type.</p>
+<textarea id="in" placeholder="https://www.google.com/maps/place/..." autofocus></textarea>
+<div class="row">
+  <button id="paste" class="secondary">Paste</button>
+  <label><input type="checkbox" id="nav" checked> Start navigation</label>
+</div>
+<div id="out"></div>
+
+<script src="gmaps2waze.js"></script>
+<script>
+  const $in = document.getElementById('in');
+  const $out = document.getElementById('out');
+  const $nav = document.getElementById('nav');
+
+  function render() {
+    const text = $in.value.trim();
+    $out.innerHTML = '';
+    if (!text) return;
+    try {
+      const { waze, target } = GMaps2Waze.convert(text, { navigate: $nav.checked });
+      const what = target.query !== undefined ? `Search: ${target.query}` : `Coordinates: ${target.lat}, ${target.lng}`;
+      $out.innerHTML = `<p class="hint"></p><code></code>
+        <div class="row"><a class="btn" target="_blank" rel="noopener">Open in Waze</a>
+        <button class="secondary" id="copy">Copy</button></div>`;
+      $out.querySelector('p').textContent = what;
+      $out.querySelector('code').textContent = waze;
+      $out.querySelector('a').href = waze;
+      $out.querySelector('#copy').onclick = async (e) => {
+        try {
+          await navigator.clipboard.writeText(waze);
+          e.target.textContent = 'Copied';
+        } catch (_) {
+          // Clipboard can be blocked (e.g. in an embedded frame): select the text instead.
+          getSelection().selectAllChildren($out.querySelector('code'));
+          e.target.textContent = 'Selected: press Cmd+C';
+        }
+      };
+    } catch (err) {
+      const msg = err.message === 'SHORT_LINK'
+        ? 'This is a short link. A browser cannot expand it. Open the link, then copy the full URL from the address bar and paste it here. Or use the CLI: node cli.js <link>'
+        : err.message;
+      $out.innerHTML = '<p class="err"></p>';
+      $out.querySelector('p').textContent = msg;
+    }
+  }
+
+  $in.addEventListener('input', render);
+  $nav.addEventListener('change', render);
+  document.getElementById('paste').onclick = async (e) => {
+    try {
+      $in.value = await navigator.clipboard.readText();
+      render();
+    } catch (_) {
+      e.target.textContent = 'Paste blocked: press Cmd+V';
+      $in.focus();
+    }
+  };
+
+  // Support ?url=<google maps url> (e.g. from an iOS Shortcut or bookmarklet).
+  const initial = new URLSearchParams(location.search).get('url');
+  if (initial) { $in.value = initial; render(); }
+</script>
+</body>
+</html>
