@@ -44,7 +44,11 @@
       const what = target.fromShortLink
         ? `Search by name: ${target.query} (the short link was not expanded, so check the place in Waze)`
         : target.query !== undefined ? `Search: ${target.query}` : `Coordinates: ${target.lat}, ${target.lng}`;
-      if (autoGo && !target.fromShortLink) { location.href = waze; return; }
+      if (autoGo && !target.fromShortLink) {
+        const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        location.href = mobile ? GMaps2Waze.convert(text, { navigate: $nav.checked, app: true }).waze : waze;
+        return;
+      }
       $out.innerHTML = `<p class="hint"></p><code></code>
         <div class="row"><a class="btn" target="_blank" rel="noopener">Open in Waze</a>
         <button class="secondary" id="copy">Copy</button></div>`;
