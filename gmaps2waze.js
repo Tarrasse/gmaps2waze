@@ -103,12 +103,68 @@
     return null;
   }
 
-  // Short plus codes ("5FG2+RQ8 Area, City") need a reference location, and Waze does not know them.
-  const PLUS_CODE = /^[23456789CFGHJMPQRVWX]{2,8}[+ ][23456789CFGHJMPQRVWX]{2,3}\s*,?\s+/i;
+  // Plus codes (Open Location Code). Google puts one in front of the address when a place has no name:
+  // "5FG2+RQ8 African Village, ... Dubai". A full code has 8 digits before "+"; a short code needs a
+  // reference location near it (the city), and Waze does not know plus codes at all.
+  const OLC = '23456789CFGHJMPQRVWX';
+  const PLUS_CODE = /^([23456789CFGHJMPQRVWX]{2,8})[+ ]([23456789CFGHJMPQRVWX]{2,7})(?=[\s,]|$)[\s,]*/i;
+  const PAIR_RES = [20, 1, 0.05, 0.0025, 0.000125];
+
+  function splitPlusCode(q) {
+    const m = PLUS_CODE.exec(q || '');
+    if (!m || m[1].length % 2) return null;
+    return { code: (m[1] + '+' + m[2]).toUpperCase(), full: m[1].length === 8, rest: q.slice(m[0].length).trim() };
+  }
+
+  function decodePlusCode(code) {
+    const digits = code.replace('+', '').toUpperCase();
+    let lat = -90, lng = -180, latRes = 0, lngRes = 0;
+    for (let i = 0; i < digits.length && i < 10; i += 2) {
+      latRes = lngRes = PAIR_RES[i / 2];
+      lat += OLC.indexOf(digits[i]) * latRes;
+      lng += OLC.indexOf(digits[i + 1]) * lngRes;
+    }
+    for (let i = 10; i < digits.length; i++) {
+      const d = OLC.indexOf(digits[i]);
+      latRes /= 5;
+      lngRes /= 4;
+      lat += Math.floor(d / 4) * latRes;
+      lng += (d % 4) * lngRes;
+    }
+    return { lat: round(lat + latRes / 2), lng: round(lng + lngRes / 2) };
+  }
+
+  function encodePrefix(lat, lng, length) {
+    let a = lat + 90, b = lng + 180, out = '';
+    for (let i = 0; i < length / 2; i++) {
+      const r = PAIR_RES[i];
+      const da = Math.min(19, Math.floor(a / r)), db = Math.min(19, Math.floor(b / r));
+      out += OLC[da] + OLC[db];
+      a -= da * r;
+      b -= db * r;
+    }
+    return out;
+  }
+
+  // Short code + reference location -> the nearest full code's center.
+  function recoverPlusCode(short, ref) {
+    const pad = 8 - short.indexOf('+');
+    const res = Math.pow(20, 2 - pad / 2);
+    const c = decodePlusCode(encodePrefix(ref.lat, ref.lng, pad) + short);
+    if (ref.lat + res / 2 < c.lat && c.lat - res >= -90) c.lat -= res;
+    else if (ref.lat - res / 2 > c.lat && c.lat + res <= 90) c.lat += res;
+    if (ref.lng + res / 2 < c.lng) c.lng -= res;
+    else if (ref.lng - res / 2 > c.lng) c.lng += res;
+    return { lat: round(c.lat), lng: round(c.lng) };
+  }
+
+  function round(x) {
+    return Math.round(x * 1e7) / 1e7;
+  }
 
   function cleanQuery(q) {
-    const rest = q.replace(PLUS_CODE, '');
-    return rest || q;
+    const pc = splitPlusCode(q);
+    return (pc && pc.rest) || q;
   }
 
   function toWaze(target, opts) {
@@ -139,12 +195,52 @@
       const target = { query: name, fromShortLink: true };
       return { waze: toWaze(target, opts), target };
     }
-    const target = parseGoogleMaps(link);
+    let target = parseGoogleMaps(link);
     if (!target) throw new Error('Could not find a location in this URL.');
+    const pc = target.query !== undefined && splitPlusCode(target.query);
+    if (pc && pc.full) target = decodePlusCode(pc.code);
+    else if (pc && pc.rest) target = { query: target.query, plusCode: pc.code, area: pc.rest };
     return { waze: toWaze(target, opts), target };
   }
 
-  const api = { convert, parseGoogleMaps, toWaze, isShortLink };
+  // Area text "Warqa 5 - Al Warqa - Dubai - United Arab Emirates" -> candidates from specific to broad.
+  function areaCandidates(area) {
+    const parts = area.split(/\s+-\s+|,\s*/).map((x) => x.trim()).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < parts.length; i++) out.push(parts.slice(i).join(', '));
+    return out;
+  }
+
+  // geocode(text) -> Promise<{lat, lng} | null>. The city is enough: the reference only has to be
+  // within about 50 km of the place.
+  async function convertAsync(input, opts, geocode) {
+    const result = convert(input, opts);
+    const t = result.target;
+    if (!t.plusCode) return result;
+    // "City, Country" first. The country alone is too far from most places (its center can be
+    // more than half a degree away), so use it only when it is the only part.
+    const c = areaCandidates(t.area);
+    const order = c.length === 1 ? c : [...new Set([c[c.length - 2], c[c.length - 3], c[0]].filter(Boolean))];
+    for (const text of order) {
+      const ref = await geocode(text).catch(() => null);
+      if (!ref) continue;
+      const target = Object.assign(recoverPlusCode(t.plusCode, ref), { plusCode: t.plusCode });
+      return { waze: toWaze(target, opts), target };
+    }
+    return result;
+  }
+
+  // Default geocoder: OpenStreetMap Nominatim (allows browser calls).
+  async function nominatim(text) {
+    const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(text);
+    const res = await fetch(url, { headers: typeof window === 'undefined' ? { 'User-Agent': 'gmaps2waze' } : {} });
+    const data = await res.json();
+    return data[0] ? { lat: Number(data[0].lat), lng: Number(data[0].lon) } : null;
+  }
+
+  const api = {
+    convert, convertAsync, nominatim, parseGoogleMaps, toWaze, isShortLink, decodePlusCode, recoverPlusCode,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GMaps2Waze = api;
 })(typeof self !== 'undefined' ? self : this);

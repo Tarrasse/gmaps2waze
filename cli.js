@@ -4,7 +4,7 @@
 'use strict';
 
 const { execFile } = require('child_process');
-const { convert, isShortLink } = require('./gmaps2waze');
+const { convertAsync, isShortLink, nominatim } = require('./gmaps2waze');
 
 async function expand(url) {
   let current = url;
@@ -37,7 +37,7 @@ async function main() {
     if (isShortLink(input)) throw new Error('Could not expand the short link. It may be invalid or expired.');
   }
 
-  const { waze } = convert(input, { navigate });
+  const { waze } = await convertAsync(input, { navigate }, nominatim);
   console.log(waze);
   if (open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [waze]);
 }
