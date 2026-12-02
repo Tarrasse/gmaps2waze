@@ -103,24 +103,35 @@
     return null;
   }
 
+  // Short plus codes ("5FG2+RQ8 Area, City") need a reference location, and Waze does not know them.
+  const PLUS_CODE = /^[23456789CFGHJMPQRVWX]{2,8}[+ ][23456789CFGHJMPQRVWX]{2,3}\s*,?\s+/i;
+
+  function cleanQuery(q) {
+    const rest = q.replace(PLUS_CODE, '');
+    return rest || q;
+  }
+
   function toWaze(target, opts) {
     const navigate = !opts || opts.navigate !== false;
     const params = new URLSearchParams();
     if (target.lat !== undefined) {
       params.set('ll', `${target.lat},${target.lng}`);
     } else {
-      params.set('q', target.query);
+      params.set('q', cleanQuery(target.query));
     }
     if (navigate) params.set('navigate', 'yes');
-    return 'https://waze.com/ul?' + params.toString().replace(/%2C/g, ',');
+    const query = params.toString().replace(/%2C/g, ',');
+    // waze:// opens the app directly; https://waze.com/ul opens it only from a tap.
+    return (opts && opts.app ? 'waze://?' : 'https://waze.com/ul?') + query;
   }
 
   // Returns { waze, target } or throws an Error with a user-facing message.
   // Shared text from the Google Maps app often looks like "Place name\nAddress\nhttps://maps.app.goo.gl/...".
   function convert(input, opts) {
     const text = (input || '').trim();
-    const found = /https?:\/\/\S+/i.exec(text);
-    const link = found ? found[0] : text;
+    // The link runs to the end of its line: a decoded link can contain spaces.
+    const found = /https?:\/\/[^\n]+/i.exec(text);
+    const link = found ? found[0].trim() : text;
     if (isShortLink(link)) {
       // A browser cannot expand a short link, so search Waze for the place name if there is one.
       const name = text.replace(link, '').split('\n').map((s) => s.trim()).filter(Boolean)[0];

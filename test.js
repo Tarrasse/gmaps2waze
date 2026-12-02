@@ -43,4 +43,13 @@ assert.strictEqual(
   'https://waze.com/ul?ll=48.8584,2.2945&navigate=yes');
 assert.throws(() => convert('https://example.com/nothing'), /Could not find/);
 
-console.log(`ok: ${cases.length + 5} checks passed`);
+// A decoded link with spaces (from ?url=) and a short plus code in front of the address.
+assert.strictEqual(
+  convert("https://www.google.com/maps?q=5FG2 RQ8 African Village, Warqa 5 - Al Warqa'a Fifth - Al Warqa - Dubai - United Arab Emirates&ftid").waze,
+  "https://waze.com/ul?q=African+Village,+Warqa+5+-+Al+Warqa%27a+Fifth+-+Al+Warqa+-+Dubai+-+United+Arab+Emirates&navigate=yes");
+assert.strictEqual(
+  convert('https://www.google.com/maps?q=5FG2%2BRQ8+African+Village,+Dubai&ftid=0x3e5f:0x1').waze,
+  'https://waze.com/ul?q=African+Village,+Dubai&navigate=yes');
+assert.strictEqual(convert('https://maps.google.com/?q=Eiffel+Tower', { app: true }).waze, 'waze://?q=Eiffel+Tower&navigate=yes');
+
+console.log(`ok: ${cases.length + 8} checks passed`);
