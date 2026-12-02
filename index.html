@@ -35,47 +35,71 @@
   const $out = document.getElementById('out');
   const $nav = document.getElementById('nav');
 
-  function render() {
+  let seq = 0;
+
+  function describe(target) {
+    if (target.fromShortLink) return `Search by name: ${target.query} (the short link was not expanded, so check the place in Waze)`;
+    if (target.plusCode && target.lat !== undefined) return `Plus code ${target.plusCode}: ${target.lat}, ${target.lng}`;
+    if (target.plusCode) return `Search: ${target.area} (could not place plus code ${target.plusCode}, so check the place in Waze)`;
+    if (target.query !== undefined) return `Search: ${target.query} (no coordinates in the link, so check the place in Waze)`;
+    return `Coordinates: ${target.lat}, ${target.lng}`;
+  }
+
+  function show(waze, target, note) {
+    $out.innerHTML = `<p class="hint"></p><code></code>
+      <div class="row"><a class="btn" target="_blank" rel="noopener">Open in Waze</a>
+      <button class="secondary" id="copy">Copy</button></div>`;
+    $out.querySelector('p').textContent = note || describe(target);
+    $out.querySelector('code').textContent = waze;
+    $out.querySelector('a').href = waze;
+    $out.querySelector('#copy').onclick = async (e) => {
+      try {
+        await navigator.clipboard.writeText(waze);
+        e.target.textContent = 'Copied';
+      } catch (_) {
+        // Clipboard can be blocked (e.g. in an embedded frame): select the text instead.
+        getSelection().selectAllChildren($out.querySelector('code'));
+        e.target.textContent = 'Selected: press Cmd+C';
+      }
+    };
+  }
+
+  function go(result) {
+    const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    location.href = mobile ? result.waze.replace('https://waze.com/ul?', 'waze://?') : result.waze;
+  }
+
+  async function render(autoGo) {
     const text = $in.value.trim();
+    const mine = ++seq;
     $out.innerHTML = '';
     if (!text) return;
+    let result;
     try {
-      const { waze, target } = GMaps2Waze.convert(text, { navigate: $nav.checked });
-      const what = target.fromShortLink
-        ? `Search by name: ${target.query} (the short link was not expanded, so check the place in Waze)`
-        : target.query !== undefined ? `Search: ${target.query}` : `Coordinates: ${target.lat}, ${target.lng}`;
-      if (autoGo && !target.fromShortLink) {
-        const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-        location.href = mobile ? GMaps2Waze.convert(text, { navigate: $nav.checked, app: true }).waze : waze;
-        return;
-      }
-      $out.innerHTML = `<p class="hint"></p><code></code>
-        <div class="row"><a class="btn" target="_blank" rel="noopener">Open in Waze</a>
-        <button class="secondary" id="copy">Copy</button></div>`;
-      $out.querySelector('p').textContent = what;
-      $out.querySelector('code').textContent = waze;
-      $out.querySelector('a').href = waze;
-      $out.querySelector('#copy').onclick = async (e) => {
-        try {
-          await navigator.clipboard.writeText(waze);
-          e.target.textContent = 'Copied';
-        } catch (_) {
-          // Clipboard can be blocked (e.g. in an embedded frame): select the text instead.
-          getSelection().selectAllChildren($out.querySelector('code'));
-          e.target.textContent = 'Selected: press Cmd+C';
-        }
-      };
+      result = GMaps2Waze.convert(text, { navigate: $nav.checked });
     } catch (err) {
       const msg = err.message === 'SHORT_LINK'
         ? 'This is a short link. A browser cannot expand it. On iPhone, use the "Maps to Waze" Shortcut from the Share menu. Or open the link, copy the full URL from the address bar and paste it here.'
         : err.message;
       $out.innerHTML = '<p class="err"></p>';
       $out.querySelector('p').textContent = msg;
+      return;
     }
+    if (result.target.plusCode) {
+      // A short plus code needs the city position: ask OpenStreetMap, then decode it.
+      show(result.waze, result.target, `Finding plus code ${result.target.plusCode}…`);
+      const timeout = new Promise((r) => setTimeout(() => r(null), 5000));
+      const exact = await Promise.race([
+        GMaps2Waze.convertAsync(text, { navigate: $nav.checked }, GMaps2Waze.nominatim).catch(() => null), timeout]);
+      if (mine !== seq) return;
+      if (exact) result = exact;
+    }
+    if (autoGo === true && !result.target.fromShortLink) return go(result);
+    show(result.waze, result.target);
   }
 
-  $in.addEventListener('input', render);
-  $nav.addEventListener('change', render);
+  $in.addEventListener('input', () => render());
+  $nav.addEventListener('change', () => render());
   document.getElementById('paste').onclick = async (e) => {
     try {
       $in.value = await navigator.clipboard.readText();
@@ -89,10 +113,8 @@
   // Support ?url=<google maps url> (e.g. from an iOS Shortcut or bookmarklet).
   // With &go=1 the page opens Waze at once.
   const qs = new URLSearchParams(location.search);
-  let autoGo = qs.get('go') === '1';
   const initial = qs.get('url');
-  if (initial) { $in.value = initial; render(); }
-  autoGo = false;
+  if (initial) { $in.value = initial; render(qs.get('go') === '1'); }
 </script>
 </body>
 </html>

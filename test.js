@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('assert');
-const { convert } = require('./gmaps2waze');
+const { convert, convertAsync, decodePlusCode, recoverPlusCode } = require('./gmaps2waze');
 
 const cases = [
   // Place URL: the !3d!4d pin wins over the @ viewport.
@@ -52,4 +52,24 @@ assert.strictEqual(
   'https://waze.com/ul?q=African+Village,+Dubai&navigate=yes');
 assert.strictEqual(convert('https://maps.google.com/?q=Eiffel+Tower', { app: true }).waze, 'waze://?q=Eiffel+Tower&navigate=yes');
 
-console.log(`ok: ${cases.length + 8} checks passed`);
+// Plus codes.
+assert.deepStrictEqual(decodePlusCode('8FW4V75V+8Q'), { lat: 48.8583125, lng: 2.2944375 });
+assert.deepStrictEqual(recoverPlusCode('5FG2+RQ8', { lat: 25.0742823, lng: 55.1885624 }), { lat: 25.1770375, lng: 55.4519531 });
+// Reference across a 1-degree cell border still finds the nearest code.
+assert.deepStrictEqual(recoverPlusCode('5FG2+RQ8', { lat: 24.9, lng: 55.9 }), { lat: 25.1770375, lng: 55.4519531 });
+assert.strictEqual(convert('https://www.google.com/maps?q=7HQQ5FG2%2BRQ8').waze,
+  'https://waze.com/ul?ll=25.1770375,55.4519531&navigate=yes');
+
+(async () => {
+  const asked = [];
+  const fakeGeocode = async (t) => { asked.push(t); return t === 'Dubai, United Arab Emirates' ? { lat: 25.07, lng: 55.19 } : null; };
+  const r = await convertAsync(
+    "https://www.google.com/maps?q=5FG2 RQ8 African Village, Warqa 5 - Al Warqa'a Fifth - Al Warqa - Dubai - United Arab Emirates&ftid",
+    undefined, fakeGeocode);
+  assert.strictEqual(r.waze, 'https://waze.com/ul?ll=25.1770375,55.4519531&navigate=yes');
+  assert.deepStrictEqual(asked, ['Dubai, United Arab Emirates']);
+  // No geocoder result: fall back to a search for the address.
+  const f = await convertAsync('https://www.google.com/maps?q=5FG2+RQ8+African+Village,+Dubai', undefined, async () => null);
+  assert.strictEqual(f.waze, 'https://waze.com/ul?q=African+Village,+Dubai&navigate=yes');
+  console.log(`ok: ${cases.length + 14} checks passed`);
+})().catch((e) => { console.error(e); process.exit(1); });
