@@ -12,17 +12,20 @@ A browser cannot expand short links (`maps.app.goo.gl/...`). Open the short link
 
 ## iPhone Shortcut (short links)
 
-Install: open https://tarrasse.github.io/gmaps2waze/shortcut/Maps%20to%20Waze.shortcut on the iPhone, then tap "Add Shortcut".
+A browser cannot expand short links (`maps.app.goo.gl`). An iOS Shortcut can. Make it by hand in the Shortcuts app:
 
-Use: in Google Maps, tap Share, then "Maps to Waze". The Shortcut expands the short link and opens the page with `go=1`. The page then opens Waze.
-If you run the Shortcut without Share, it uses the link on the clipboard.
+1. Tap **+** and name the Shortcut "Maps to Waze".
+2. Open the Shortcut settings (ⓘ). Turn on **Show in Share Sheet**.
+3. In the first block "Receive … from Share Sheet", select **URLs** and **Text**. Set "If there's no input" to **Get Clipboard**.
+4. Add **Get URLs from Input**. Set its input to **Shortcut Input**.
+5. Add **Expand URL**.
+6. Add **URL Encode**.
+7. Add **Text**. Type `https://tarrasse.github.io/gmaps2waze/?go=1&url=`, then insert the variable **URL Encoded Text**.
+8. Add **Open URLs**.
 
-Rebuild (on a Mac):
+Use: in Google Maps, tap Share, then More, then "Maps to Waze". The page opens Waze at once (`go=1`).
 
-```bash
-python3 shortcut/make_shortcut.py
-shortcuts sign --mode anyone --input shortcut/build/unsigned.shortcut --output "shortcut/Maps to Waze.shortcut"
-```
+A generated `.shortcut` file was tried first. After import, the actions "Get URLs from Input", "Expand URL" and "URL Encode" gave empty output, so the file was removed.
 
 ## CLI (Node 18+)
 
