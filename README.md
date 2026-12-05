@@ -46,6 +46,10 @@ node cli.js "25.2048,55.2708" --no-navigate                   # show the place, 
 
 Coordinates give `https://waze.com/ul?ll=lat,lng&navigate=yes`. Text gives `https://waze.com/ul?q=text&navigate=yes`.
 
+## Build
+
+After a change to `gmaps2waze.js`, run `node build.js`. It stamps `index.html` with a new script version, so phones do not use a cached old script. `node test.js` fails if you forget.
+
 ## Tests
 
 ```bash
