@@ -54,6 +54,11 @@
     const p = url.searchParams;
     const path = decode(url.pathname);
 
+    // Google can send an expanded short link to its cookie consent page first:
+    // consent.google.com/ml?continue=<the real Maps link>.
+    const next = p.get('continue');
+    if (next && /(^|\.)(consent|accounts)\.google\./i.test(url.hostname)) return parseGoogleMaps(next);
+
     // 1. Explicit destination / query parameters.
     for (const key of ['destination', 'daddr', 'query', 'q', 'll', 'center', 'sll']) {
       const v = p.get(key);
