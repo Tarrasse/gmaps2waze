@@ -26,6 +26,11 @@ const cases = [
     'https://waze.com/ul?ll=-33.8688,151.2093&navigate=yes'],
   ['google.com/maps/place/51.5007,-0.1246',
     'https://waze.com/ul?ll=51.5007,-0.1246&navigate=yes'],
+  // Consent page in front of the real link (seen from the iOS Shortcut).
+  ['https://consent.google.com/ml?continue=https://maps.google.com/maps?q%3D25.2993758,55.3574336%26entry%3Dgps%26shh%3DCAE%26lucs%3D',
+    'https://waze.com/ul?ll=25.2993758,55.3574336&navigate=yes'],
+  ['https://consent.google.com/ml?continue=https://www.google.com/maps/place/Burj%2BKhalifa/%4025.19,55.27,17z/data%3D!3d25.197197!4d55.2743764&gl=AE',
+    'https://waze.com/ul?ll=25.197197,55.2743764&navigate=yes'],
   ['25.2048, 55.2708', 'https://waze.com/ul?ll=25.2048,55.2708&navigate=yes'],
 ];
 
