@@ -65,6 +65,13 @@ assert.deepStrictEqual(recoverPlusCode('5FG2+RQ8', { lat: 24.9, lng: 55.9 }), { 
 assert.strictEqual(convert('https://www.google.com/maps?q=7HQQ5FG2%2BRQ8').waze,
   'https://waze.com/ul?ll=25.1770375,55.4519531&navigate=yes');
 
+// index.html must load the current script version (run `node build.js` after a change).
+{
+  const fs = require('fs');
+  const hash = require('crypto').createHash('sha1').update(fs.readFileSync(__dirname + '/gmaps2waze.js', 'utf8')).digest('hex').slice(0, 8);
+  assert.ok(fs.readFileSync(__dirname + '/index.html', 'utf8').includes(`gmaps2waze.js?v=${hash}`), 'index.html is not stamped: run node build.js');
+}
+
 (async () => {
   const asked = [];
   const fakeGeocode = async (t) => { asked.push(t); return t === 'Dubai, United Arab Emirates' ? { lat: 25.07, lng: 55.19 } : null; };
@@ -76,5 +83,5 @@ assert.strictEqual(convert('https://www.google.com/maps?q=7HQQ5FG2%2BRQ8').waze,
   // No geocoder result: fall back to a search for the address.
   const f = await convertAsync('https://www.google.com/maps?q=5FG2+RQ8+African+Village,+Dubai', undefined, async () => null);
   assert.strictEqual(f.waze, 'https://waze.com/ul?q=African+Village,+Dubai&navigate=yes');
-  console.log(`ok: ${cases.length + 14} checks passed`);
+  console.log(`ok: ${cases.length + 15} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
