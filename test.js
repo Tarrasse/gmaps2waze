@@ -26,6 +26,14 @@ const cases = [
     'https://waze.com/ul?ll=-33.8688,151.2093&navigate=yes'],
   ['google.com/maps/place/51.5007,-0.1246',
     'https://waze.com/ul?ll=51.5007,-0.1246&navigate=yes'],
+  // Directions with route data but no viewport: the data blob is not a stop.
+  ['https://www.google.com/maps/dir/Home/Dubai+Mall/data=!4m2!4m1!3e0',
+    'https://waze.com/ul?q=Dubai+Mall&navigate=yes'],
+  // An encoded slash is part of the name.
+  ['https://www.google.com/maps/place/A%2FB+Cafe/@25.1,55.1,17z',
+    'https://waze.com/ul?q=A%2FB+Cafe&navigate=yes'],
+  ['https://www.google.co.uk/maps?q=51.5,-0.12',
+    'https://waze.com/ul?ll=51.5,-0.12&navigate=yes'],
   // Consent page in front of the real link (seen from the iOS Shortcut).
   ['https://consent.google.com/ml?continue=https://maps.google.com/maps?q%3D25.2993758,55.3574336%26entry%3Dgps%26shh%3DCAE%26lucs%3D',
     'https://waze.com/ul?ll=25.2993758,55.3574336&navigate=yes'],
@@ -47,6 +55,8 @@ assert.strictEqual(
   convert('Check this: https://www.google.com/maps?q=48.8584,2.2945').waze,
   'https://waze.com/ul?ll=48.8584,2.2945&navigate=yes');
 assert.throws(() => convert('https://example.com/nothing'), /Could not find/);
+assert.throws(() => convert('https://example.com/?q=hello'), /Could not find/);
+assert.throws(() => convert('https://google.com.evil.example/?q=hello'), /Could not find/);
 
 // A decoded link with spaces (from ?url=) and a short plus code in front of the address.
 assert.strictEqual(
@@ -83,5 +93,5 @@ assert.strictEqual(convert('https://www.google.com/maps?q=7HQQ5FG2%2BRQ8').waze,
   // No geocoder result: fall back to a search for the address.
   const f = await convertAsync('https://www.google.com/maps?q=5FG2+RQ8+African+Village,+Dubai', undefined, async () => null);
   assert.strictEqual(f.waze, 'https://waze.com/ul?q=African+Village,+Dubai&navigate=yes');
-  console.log(`ok: ${cases.length + 15} checks passed`);
+  console.log(`ok: ${cases.length + 17} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
