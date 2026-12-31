@@ -36,6 +36,9 @@
     }
   }
 
+  // google.com, maps.google.com, www.google.co.uk, google.com.eg, consent.google.com ...
+  const GOOGLE_HOST = /^([\w-]+\.)*google\.([a-z]{2,3})(\.[a-z]{2})?$/i;
+
   // Returns { lat, lng } or { query } or null.
   function parseGoogleMaps(input) {
     const raw = (input || '').trim();
@@ -51,6 +54,7 @@
     } catch (e) {
       return null;
     }
+    if (!GOOGLE_HOST.test(url.hostname)) return null;
     const p = url.searchParams;
     const path = decode(url.pathname);
 
@@ -78,8 +82,10 @@
       if (c) return c;
     }
 
-    const segs = path.split('/').filter(Boolean);
-    const at = segs.findIndex((s) => s.startsWith('@'));
+    // Split first, then decode: a name can contain an encoded slash ("A%2FB Cafe").
+    const segs = url.pathname.split('/').filter(Boolean).map(decode);
+    // The place names end at the viewport (@lat,lng) or, if there is none, at the data blob.
+    const at = segs.findIndex((s) => s.startsWith('@') || s.startsWith('data='));
     const before = at >= 0 ? segs.slice(0, at) : segs;
 
     // 3. /maps/dir/<origin>/<destination>/ -> last stop.
